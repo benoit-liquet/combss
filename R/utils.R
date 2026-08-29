@@ -83,3 +83,86 @@ resolve_family <- function(family) {
   }
   family
 }
+
+#' Resolve the COMBSS selection-ridge penalty.
+#'
+#' `lam_ridge` is retained as a deprecated alias so existing callers continue
+#' to work while the public API moves to the more precise
+#' `lambda_selection` name.
+#'
+#' @param lambda_selection New public parameter, or `NULL` when omitted.
+#' @param lam_ridge Deprecated alias, or `NULL` when omitted.
+#' @return A single non-negative numeric value.
+#' @keywords internal
+#' @noRd
+resolve_selection_penalty <- function(lambda_selection = NULL,
+                                      lam_ridge = NULL) {
+  if (!is.null(lam_ridge)) {
+    warning("`lam_ridge` is deprecated; use `lambda_selection` instead.",
+            call. = FALSE)
+  }
+  if (!is.null(lambda_selection) && !is.null(lam_ridge) &&
+      !isTRUE(all.equal(as.numeric(lambda_selection),
+                        as.numeric(lam_ridge)))) {
+    stop("`lambda_selection` and deprecated `lam_ridge` must agree when both are supplied.",
+         call. = FALSE)
+  }
+  value <- if (!is.null(lambda_selection)) lambda_selection else
+    if (!is.null(lam_ridge)) lam_ridge else 0
+  if (length(value) != 1L || !is.numeric(value) || !is.finite(value) || value < 0) {
+    stop("`lambda_selection` must be one finite, non-negative numeric value.",
+         call. = FALSE)
+  }
+  as.numeric(value)
+}
+
+#' Resolve fixed/path model sizes and mandatory predictors.
+#'
+#' @keywords internal
+#' @noRd
+resolve_model_sizes <- function(n, p, q = NULL, k = NULL, mandatory = NULL) {
+  mandatory <- if (is.null(mandatory)) integer(0) else mandatory
+  if (!is.numeric(mandatory) || any(!is.finite(mandatory)) ||
+      any(mandatory != as.integer(mandatory))) {
+    stop("`mandatory` must contain integer predictor indices.", call. = FALSE)
+  }
+  mandatory <- sort(unique(as.integer(mandatory)))
+  if (any(mandatory < 1L | mandatory > p)) {
+    stop("`mandatory` indices must be between 1 and p.", call. = FALSE)
+  }
+  mandatory_count <- length(mandatory)
+
+  if (!is.null(k)) {
+    if (length(k) != 1L || !is.numeric(k) || !is.finite(k) ||
+        k != as.integer(k)) {
+      stop("`k` must be one integer model size.", call. = FALSE)
+    }
+    k <- as.integer(k)
+    if (k < 1L || k > min(n, p)) {
+      stop("`k` must be between 1 and min(n, p).", call. = FALSE)
+    }
+  }
+
+  if (is.null(q)) q <- if (is.null(k)) min(n, p) else k
+  if (length(q) != 1L || !is.numeric(q) || !is.finite(q) ||
+      q != as.integer(q)) {
+    stop("`q` must be one integer model size.", call. = FALSE)
+  }
+  q <- as.integer(q)
+  if (q < 1L || q > p) {
+    stop("`q` must be between 1 and p.", call. = FALSE)
+  }
+  if (!is.null(k) && k > q) stop("`k` cannot exceed `q`.", call. = FALSE)
+  if (q < mandatory_count) {
+    stop("`q` cannot be smaller than the number of mandatory predictors.",
+         call. = FALSE)
+  }
+  if (!is.null(k) && k < mandatory_count) {
+    stop("`k` cannot be smaller than the number of mandatory predictors.",
+         call. = FALSE)
+  }
+
+  first_k <- max(1L, mandatory_count)
+  sizes <- if (is.null(k)) seq.int(first_k, q) else k
+  list(q = q, k = k, sizes = as.integer(sizes), mandatory = mandatory)
+}

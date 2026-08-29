@@ -31,75 +31,75 @@ x <- matrix(rnorm(n * p), n, p)
 y <- as.numeric(x %*% beta + rnorm(n) * 0.5)
 ```
 
-```
-fit <- combss(x, y, family = "gaussian", q = 10)
-fit$subset_list   # selected features for k = 1, ..., 10
+```r
+fit <- combss(x, y, family = "gaussian", k = 5,
+              lambda_refit = NULL, refit_rule = "lambda.1se",
+              seed = 42)
+fit$subset
+fit$lambda_refit
+predict(fit, x[1:5, ])
 ```
 
-or use summary function
+Use `q` without `k` to inspect a selection path only:
 
+```r
+path <- combss(x, y, family = "gaussian", q = 10)
+summary(path)
 ```
-summary(fit)
-COMBSS fit
-  family:    gaussian
-  n, p:      200, 30
-  q:         10
-  lam_ridge: 0
-  (no validation data; subset_list only)
 
-Subset path:
-  k= 1  features: 1 
-  k= 2  features: 1,2 
-  k= 3  features: 1,2,3 
-  k= 4  features: 1,2,3,4 
-  k= 5  features: 1,2,3,4,5 
-  k= 6  features: 1,2,3,4,5,22 
-  k= 7  features: 1,2,3,4,5,11,22 
-  k= 8  features: 1,2,3,4,5,11,18,22 
-  k= 9  features: 1,2,3,4,5,11,13,18,22 
-  k=10  features: 1,2,3,4,5,11,13,18,19,22 
-```
+Path-only objects intentionally have no final model and cannot predict.
 
 `family = "linear"` is accepted as an alias for `"gaussian"`.
 
 ### Binary logistic regression
 
 ```r
-ybin <- as.numeric(plogis(x %*% beta) > 0.5)
-itr <- 1:140; iva <- 141:200
-fit <- combss(x[itr, ], ybin[itr],
-              x_val = x[iva, ], y_val = ybin[iva],
-              family = "binomial", q = 15)
-```
-
-```
-fit$subset      # best subset by validation accuracy
-[1]  1  2  3  4  5  6  8 13 21 22 26
-```
-
-```
-fit$accuracy    # validation accuracy at best k
-[1] 0.9666667
+ybin <- factor(ifelse(x %*% beta > 0, "case", "control"))
+fit_bin <- combss(x, ybin, family = "binomial", k = 5,
+                  lambda_refit = 0.05)
+class_pred <- predict(fit_bin, x[1:5, ])
+prob <- predict(fit_bin, x[1:5, ], type = "prob")
 ```
 
 ### Multinomial logistic regression
 
 ```r
-fit <- combss(x, ymulti, family = "multinomial", q = 20)
+ymulti <- cut(as.numeric(x %*% beta),
+              breaks = c(-Inf, -1, 1, Inf),
+              labels = c("low", "mid", "high"))
+fit_multi <- combss(x, ymulti, family = "multinomial", k = 10,
+                    lambda_refit = NULL, refit_rule = "lambda.1se")
 ```
 
-### LOOCV ridge selection
+### Leakage-free model-size selection
 
 ```r
-cv <- combss_cv(x, y, family = "gaussian", q = 10)
-cv$best_lambda
+fit_cv <- combss_cv(
+  x, y, family = "gaussian",
+  k_grid = 1:10, n_folds = 5,
+  selection_rule = "1se",
+  lambda_refit = NULL, refit_rule = "lambda.1se",
+  seed = 42
+)
+fit_cv$best_k
+fit_cv$outer_cv_results
 ```
+
+Feature selection is rerun inside every outer training fold. If
+`lambda_refit = NULL`, final ridge tuning is nested inside that training fold.
+
+The two penalties have separate jobs:
+
+- `lambda_selection` regularises only the COMBSS inner optimisation; sparsity
+  is controlled by `k`. `lam_ridge` is a deprecated alias.
+- `lambda_refit` regularises the final predictive model. Use a number exactly,
+  zero for an unpenalised fit, or `NULL` for training-only tuning.
 
 ## Methods
 
 - `print(fit)`, `summary(fit)`
 - `coef(fit, k)` — selected feature indices for subset size `k`
-- `predict(fit, newx, x_train, y_train, k)` — refit on chosen subset and predict
+- `predict(fit, newx, type)` — predict from the stored final model without refitting
 
 ## References
 

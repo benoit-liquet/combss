@@ -43,35 +43,33 @@ beta <- c(3, 2, 1.5, 1, 0.5, rep(0, p - 5))
 x <- matrix(rnorm(n * p), n, p)
 y <- as.numeric(x %*% beta + rnorm(n) * 0.5)
 
-itr <- 1:200; iva <- 201:300
-fit <- combss(x[itr, ], y[itr],
-              x_val = x[iva, ], y_val = y[iva],
-              family = "gaussian", q = 10)
+fit <- combss(x, y, family = "gaussian", k = 5,
+              Niter = 5, lambda_refit = 0.1)
 fit
 ```
 
-`fit$subset_list` contains the selected feature set for each `k = 1, ..., q`:
+The final support, penalty, coefficients, preprocessing, and predictive model
+are stored on `fit`. Prediction does not refit:
 
 ```{r}
-fit$subset_list[1:8]
+fit$subset
+fit$lambda_refit
+head(predict(fit, x))
 ```
 
-`fit$mse_path` gives the validation MSE at each `k`, and `fit$best_k`
-the size with smallest MSE.
+To inspect several model sizes without choosing a final model:
 
 ```{r}
-plot(seq_along(fit$mse_path), fit$mse_path, type = "b",
-     xlab = "k", ylab = "Validation MSE")
-abline(v = fit$best_k, lty = 2)
+path <- combss(x, y, family = "gaussian", q = 8, Niter = 5)
+path$subset_list
 ```
 
 ## Binary logistic regression
 
 ```{r}
 ybin <- as.numeric(plogis(x %*% beta) > 0.5)
-fit_bin <- combss(x[itr, ], ybin[itr],
-                  x_val = x[iva, ], y_val = ybin[iva],
-                  family = "binomial", q = 10)
+fit_bin <- combss(x, ybin, family = "binomial", k = 5,
+                  Niter = 5, lambda_refit = 0.05)
 fit_bin
 ```
 
@@ -81,16 +79,15 @@ fit_bin
 ymulti <- cut(as.numeric(x %*% beta),
               breaks = c(-Inf, -1, 1, Inf),
               labels = c("a", "b", "c"))
-fit_mn <- combss(x[itr, ], ymulti[itr],
-                 x_val = x[iva, ], y_val = ymulti[iva],
-                 family = "multinomial", q = 10)
+fit_mn <- combss(x, ymulti, family = "multinomial", k = 6,
+                 Niter = 5, lambda_refit = 0.05)
 fit_mn
 ```
 
-## LOOCV ridge selection
+## Leakage-free model-size selection
 
-For each candidate ridge penalty `lam_ridge`, `combss_cv()` runs COMBSS
-and evaluates LOOCV error on the chosen subset.
+`combss_cv()` reruns feature selection on every outer training fold. When
+`lambda_refit = NULL`, final-model penalty tuning is nested inside that fold.
 
 ```{r}
 set.seed(102)
@@ -104,21 +101,31 @@ yy <- as.numeric(xx %*% beta + rnorm(n) * 0.5)
 
 
 ```{r, eval = FALSE}
-cv <- combss_cv(xx, yy, family = "gaussian", q = 6)
-cv$best_lambda
+fit_cv <- combss_cv(
+  xx, yy, family = "gaussian",
+  k_grid = 1:6, n_folds = 5,
+  selection_rule = "1se",
+  lambda_refit = NULL, refit_rule = "lambda.1se",
+  seed = 42
+)
+fit_cv$best_k
+fit_cv$outer_cv_results
 ```
 
 
 ## Predicting on new data
 
-`predict()` refits on the chosen subset of the original training data
-and predicts on `newx`.
+`predict()` uses the final model stored during `combss()` or `combss_cv()`.
+It never retrains on `newx`.
 
 ```{r}
-preds <- predict(fit, newx = x[iva, ],
-                 x_train = x[itr, ], y_train = y[itr])
+preds <- predict(fit, newx = x[1:10, ])
 head(preds)
 ```
+
+`lambda_selection` regularises only the COMBSS inner optimisation;
+`lambda_refit` regularises only the final selected-support model. Mandatory
+predictors count toward the total requested `k`.
 
 ## References
 

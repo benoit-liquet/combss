@@ -16,11 +16,14 @@ Description: Best subset selection in generalised linear models via continuous
 License: GPL-3
 URL: https://github.com/benoit-liquet/combss
 Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
 Imports:
     glmnet (>= 4.0),
+    nnet,
     stats
 Suggests:
     testthat (>= 3.0.0),
     knitr,
     rmarkdown
 VignetteBuilder: knitr
+RoxygenNote: 7.3.2
